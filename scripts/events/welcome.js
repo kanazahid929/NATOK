@@ -92,7 +92,7 @@ module.exports = {
                     .replace(/\{multiple\}/g, multi ? "আপনারা" : "আপনি");  
 
                 // ▶ Direct Video Link for Member Add
-                const memberVideo = "https://drive.google.com/uc?export=download&id=1fSZ5kf13N7Xks3fI-7zLJb2Q_z9XWI1W";  
+                const memberVideo = "https://drive.google.com/uc?export=download&id=1esGImed_yL8QEt5jszDNBYlIwA1wX9iC";  
                 const videoPath = path.join(__dirname, "member_add.mp4");  
 
                 try {
