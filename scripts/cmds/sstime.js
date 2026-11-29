@@ -18,7 +18,7 @@ module.exports = {
         const princeThreadID = event.threadID;
 
         try {
-            const princeThreadInfo = await api.getThreadInfo(siyamThreadID);
+            const princeThreadInfo = await api.getThreadInfo(princeThreadID);
             const princeParticipantIDs = princeThreadInfo.participantIDs;
 
             if (!princeParticipantIDs || princeParticipantIDs.length === 0) {
