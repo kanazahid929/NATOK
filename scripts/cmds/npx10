@@ -2,7 +2,7 @@ const fs = require("fs");
 
 module.exports = {
     config: {
-        name: "npx7",
+        name: "npx10",
         version: "1.0",
         author: "siym002",
         countDown: 5,
