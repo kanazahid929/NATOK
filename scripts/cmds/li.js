@@ -1,128 +1,207 @@
- const fs = require("fs");
-const axios = require("axios");
+
+const fs = require("fs");
 const path = require("path");
+const axios = require("axios");
 
 module.exports = {
   config: {
     name: "li",
     aliases: ["listgroup", "lgroups", "lg"],
-    version: "6.2",
-    author: "siyam",
+    version: "7.0",
+    author: "Prince",
     countDown: 5,
     role: 2,
-    shortDescription: "List groups with custom image, leave/add by reply",
-    longDescription: "Reply 1,2 to leave, 1 add to add yourself. Failed messages hidden. No prefix supported",
+    shortDescription: "List bot active groups",
+    longDescription: "List groups and leave or add by reply",
     category: "owner",
-    guide: "{p}li or just type 'li'"
+    guide: "{p}li"
   },
 
   onStart: async function ({ api, event }) {
+    return this.showList(api, event);
+  },
+
+  showList: async function (api, event) {
     try {
       const threadList = await api.getThreadList(100, null, ["INBOX"]);
       const groups = threadList.filter(t => t.isGroup);
 
-      let activeGroups = [];
+      const activeGroups = [];
+
       for (const g of groups) {
         try {
           const info = await api.getThreadInfo(g.threadID);
-          if (info.participantIDs.includes(api.getCurrentUserID())) {
+
+          if (
+            info.participantIDs &&
+            info.participantIDs.includes(api.getCurrentUserID())
+          ) {
             activeGroups.push({
               name: info.threadName || "No Name",
               threadID: g.threadID,
               members: info.participantIDs.length
             });
           }
-        } catch {}
+        } catch (e) {}
       }
 
-      if (activeGroups.length === 0)
-        return api.sendMessage("❌ Bot is not in any group.", event.threadID);
+      if (!activeGroups.length) {
+        return api.sendMessage(
+          "❌ Bot is not in any group.",
+          event.threadID
+        );
+      }
 
-      let msg = "📋 Bot Active Groups:\n\n";
+      let msg = "📋 BOT ACTIVE GROUPS\n\n";
+
       activeGroups.forEach((g, i) => {
         msg += `${i + 1}. ${g.name}\n`;
-        msg += `   🆔 TID: ${g.threadID}\n`;
-        msg += `   👥 Members: ${g.members}\n\n`;
+        msg += `🆔 TID: ${g.threadID}\n`;
+        msg += `👥 Members: ${g.members}\n\n`;
       });
 
       msg +=
-        "👉 Reply options:\n" +
-        "• 1,2 → Leave groups\n" +
-        "• 1 add → Add yourself (failed messages hidden)";
+        "━━━━━━━━━━━━━━\n" +
+        "👉 REPLY OPTIONS\n\n" +
+        "• 1,2 = Leave groups\n" +
+        "• 1 add = Add yourself\n\n" +
+        "━━━━━━━━━━━━━━";
 
-      // 🔥 External image URL
-      const imageUrl = "https://drive.google.com/file/d/1KodTWUtGPKtbJzqE8P33HGHM-XORadzQ/view?usp=drivesdk";
-      const imagePath = path.resolve(__dirname, "temp_image.jpg");
+      const imageUrl =
+        "https://drive.google.com/uc?export=download&id=1KodTWUtGPKtbJzqE8P33HGHM-XORadzQ";
 
-      // Download image
-      const response = await axios.get(imageUrl, { responseType: "arraybuffer" });
-      fs.writeFileSync(imagePath, Buffer.from(response.data, "utf-8"));
+      const imagePath = path.join(__dirname, "li_temp_image.jpg");
 
-      api.sendMessage(
-        { body: msg, attachment: fs.createReadStream(imagePath) },
-        event.threadID,
-        (err, info) => {
-          if (err) return;
-          global.GoatBot.onReply.set(info.messageID, {
-            commandName: "li",
-            author: event.senderID,
-            groups: activeGroups
-          });
-          // Delete temp image after sending
-          setTimeout(() => fs.unlinkSync(imagePath), 5000);
+      let attachment = null;
+
+      try {
+        const response = await axios.get(imageUrl, {
+          responseType: "arraybuffer",
+          timeout: 15000
+        });
+
+        if (
+          response.headers["content-type"] &&
+          response.headers["content-type"].includes("image")
+        ) {
+          fs.writeFileSync(imagePath, response.data);
+          attachment = fs.createReadStream(imagePath);
         }
-      );
+      } catch (e) {
+        console.log("[LI IMAGE ERROR]", e.message);
+      }
 
-    } catch (e) {
-      console.error(e);
-      return api.sendMessage("❌ Error loading group list.", event.threadID);
+      const sendData = attachment
+        ? { body: msg, attachment }
+        : msg;
+
+      api.sendMessage(sendData, event.threadID, (err, info) => {
+        if (err || !info) {
+          if (fs.existsSync(imagePath)) {
+            fs.unlinkSync(imagePath);
+          }
+          return;
+        }
+
+        global.GoatBot.onReply.set(info.messageID, {
+          commandName: "li",
+          author: event.senderID,
+          groups: activeGroups
+        });
+
+        if (fs.existsSync(imagePath)) {
+          setTimeout(() => {
+            try {
+              if (fs.existsSync(imagePath)) {
+                fs.unlinkSync(imagePath);
+              }
+            } catch (e) {}
+          }, 15000);
+        }
+      });
+
+    } catch (error) {
+      console.error("[LI ERROR]", error);
+      return api.sendMessage(
+        "❌ Failed to load group list.",
+        event.threadID
+      );
     }
   },
 
   onReply: async function ({ api, event, Reply }) {
-    if (event.senderID !== Reply.author)
-      return api.sendMessage("❌ This command is not for you.", event.threadID);
-
-    const text = event.body.trim().toLowerCase();
-
-    // 🔥 ADD SYSTEM (Failed hidden)
-    if (text.includes("add")) {
-      const index = parseInt(text.replace("add", "").trim()) - 1;
-      if (isNaN(index) || index < 0 || index >= Reply.groups.length) return;
-
-      const g = Reply.groups[index];
-      try {
-        await api.addUserToGroup(event.senderID, g.threadID);
-        return api.sendMessage(`✅ Add request sent / Added to: ${g.name}`, event.threadID);
-      } catch { return; } // failed hidden
+    if (event.senderID !== Reply.author) {
+      return;
     }
 
-    // 🔥 LEAVE SYSTEM (Failed hidden)
-    const indexes = text.split(/[, ]+/).map(n => parseInt(n) - 1).filter(i => !isNaN(i));
-    if (indexes.length > 0) {
-      let result = [];
-      for (const i of indexes) {
-        if (i < 0 || i >= Reply.groups.length) continue;
-        const g = Reply.groups[i];
-        try {
-          await api.removeUserFromGroup(api.getCurrentUserID(), g.threadID);
-          result.push(`✅ Left: ${g.name}`);
-        } catch { continue; } // failed hidden
+    const text = (event.body || "").trim().toLowerCase();
+
+    if (text.includes("add")) {
+      const index = parseInt(text.replace("add", "").trim()) - 1;
+
+      if (
+        isNaN(index) ||
+        index < 0 ||
+        index >= Reply.groups.length
+      ) return;
+
+      const g = Reply.groups[index];
+
+      try {
+        await api.addUserToGroup(
+          event.senderID,
+          g.threadID
+        );
+
+        return api.sendMessage(
+          `✅ Add request sent to: ${g.name}`,
+          event.threadID
+        );
+      } catch (error) {
+        return;
       }
-      if (result.length > 0) return api.sendMessage(result.join("\n"), event.threadID);
+    }
+
+    const indexes = text
+      .split(/[, ]+/)
+      .map(n => parseInt(n) - 1)
+      .filter(n => Number.isInteger(n));
+
+    if (!indexes.length) return;
+
+    const uniqueIndexes = [...new Set(indexes)];
+    const result = [];
+
+    for (const i of uniqueIndexes) {
+      if (i < 0 || i >= Reply.groups.length) continue;
+
+      const g = Reply.groups[i];
+
+      try {
+        await api.removeUserFromGroup(
+          api.getCurrentUserID(),
+          g.threadID
+        );
+
+        result.push(`✅ Left: ${g.name}`);
+      } catch (error) {}
+    }
+
+    if (result.length) {
+      return api.sendMessage(
+        result.join("\n"),
+        event.threadID
+      );
     }
   },
 
   onChat: async function ({ api, event }) {
     if (!event.body) return;
-    const text = event.body.trim().toLowerCase();
-    if (text === "li") return this.onStart({ api, event });
 
-    if (event.messageReply) {
-      const Reply = global.GoatBot.onReply.get(event.messageReply.messageID);
-      if (Reply && Reply.commandName === "li") {
-        return this.onReply({ api, event, Reply });
-      }
+    const text = event.body.trim().toLowerCase();
+
+    if (text === "li") {
+      return this.showList(api, event);
     }
   }
 };
