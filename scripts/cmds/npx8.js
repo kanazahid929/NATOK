@@ -24,7 +24,7 @@ module.exports = {
         const text = body.replace(/\s+/g, "");
 
         // Trigger emojis
-        const triggers = ["🫠", "🥹", "🥺", "😺", "🌧️"];
+        const triggers = ["🫠", "", "🥺", "😺", "🌧️"];
 
         // Check if the message is exactly one of the trigger emojis
         if (triggers.includes(text)) {
