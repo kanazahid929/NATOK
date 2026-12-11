@@ -7,8 +7,6 @@ const TRIGGERS = [
   "adil vau",
   "adil koi",
   "adil kotay",
-  "",
-  ""
 ];
 
 const DRIVE_FILE_ID = "1Go-kQQ7b_F754_huvxfC-Md3LsSe69Pq";
