@@ -255,9 +255,115 @@ module.exports = {
         action = "play";
       } else if (firstArg === "stop") {
         action = "stop";
+      } else if (["ss", "screenshot", "shot"].includes(firstArg)) {
+        action = "ss";
       } else {
         action = "status";
       }
+    }
+
+    if (action === "ss") {
+      const { execFile, execSync } = require("child_process");
+      const _fs = require("fs");
+      const _os = require("os");
+      const _path = require("path");
+      const outPath = "/tmp/p3_ss.png";
+      const wmPath = "/tmp/p3_ss_wm.png";
+      const badgePath = "/tmp/p3_ss_live.png";
+
+      // Auto-install bundled repo fonts on any new VPS
+      try {
+        const _localFonts = _path.join(_os.homedir(), ".local/share/fonts");
+        const _repoFonts = _path.join(process.cwd(), "fonts");
+        if (_fs.existsSync(_repoFonts)) {
+          _fs.mkdirSync(_localFonts, { recursive: true });
+          let _copied = false;
+          for (const f of _fs.readdirSync(_repoFonts)) {
+            if (!f.endsWith(".ttf")) continue;
+            const _d = _path.join(_localFonts, f);
+            if (!_fs.existsSync(_d)) { _fs.copyFileSync(_path.join(_repoFonts, f), _d); _copied = true; }
+          }
+          if (_copied) execSync("fc-cache -f " + _localFonts);
+        }
+      } catch (_) {}
+
+      const formatEtime = (et) => {
+        const m = String(et || "").trim().match(/^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/);
+        if (!m) return et || "unknown";
+        const d = parseInt(m[1] || "0", 10);
+        const h = parseInt(m[2] || "0", 10) + d * 24;
+        const mn = parseInt(m[3] || "0", 10);
+        const sc = parseInt(m[4] || "0", 10);
+        return `${h}h ${String(mn).padStart(2, "0")}m ${String(sc).padStart(2, "0")}s`;
+      };
+
+      const getUptime = () => {
+        try {
+          const out = execSync("ps -eo etime=,args=", { encoding: "utf8" });
+          for (const line of out.split("\n")) {
+            if (!line.includes("chrome")) continue;
+            if ("p1" === "p2" && line.includes("messenger_browser_profile_4")) return formatEtime(line.trim().split(/\s+/)[0]);
+            if ("p1" === "p1" && line.includes("messenger_browser_profile_3") && !line.includes("messenger_browser_profile_4")) return formatEtime(line.trim().split(/\s+/)[0]);
+          }
+        } catch (_) {}
+        return "unknown";
+      };
+
+      const escXml = (t) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      // NEVER save/reuse previous group name — only use what user typed RIGHT NOW
+      const grpName = args.slice(1).join(" ").trim();
+      const cleanLine = grpName.replace(/[\u200B-\u200F\u202A-\u202E\uFE00-\uFE0F]/g, "").replace(/\s+/g, " ").trim();
+      const vis = Array.from(cleanLine).filter(ch => ch.codePointAt(0) >= 0x20).join("");
+      const readable = vis.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+      const shortName = Array.from(readable).length > 55 ? Array.from(readable).slice(0, 52).join("") + "..." : readable;
+
+      return await new Promise((resolve) => {
+        execFile("import", ["-window", "root", outPath], { env: { ...process.env, DISPLAY: ":101" }, timeout: 15000 }, async (err) => {
+          if (err || !_fs.existsSync(outPath)) {
+            return resolve(message.reply("Screenshot nite parini: " + (err ? err.message : "file missing")));
+          }
+          const _up = getUptime();
+          const pangoTxt = shortName
+            ? `CALL DURATION  •  ${escXml(shortName)}  •  ${_up}`
+            : `CALL DURATION  •  ${_up}`;
+          const wmArgs = [
+            outPath,
+            "-gravity", "Center",
+            "-font", "DejaVu-Sans", "-pointsize", "52",
+            "-fill", "rgba(220,38,38,0.48)", "-stroke", "rgba(220,38,38,0.48)", "-strokewidth", "2",
+            "-annotate", "-16x-16-160-40", "IBNA SIYAM",
+            "-gravity", "East",
+            "-font", "DejaVu-Sans", "-pointsize", "46",
+            "-fill", "rgba(220,38,38,0.52)", "-stroke", "rgba(220,38,38,0.52)", "-strokewidth", "2",
+            "-annotate", "-16x-16+55+120", "SIYAM\nVIRUS",
+            "-stroke", "none",
+            wmPath
+          ];
+          execFile("convert", wmArgs, { timeout: 15000 }, (e1) => {
+            const baseImg = (!e1 && _fs.existsSync(wmPath)) ? wmPath : outPath;
+            execFile("convert", [
+              "(",
+              "-background", "#1B8E3E", "-fill", "#FFFFFF",
+              "-font", "DejaVu-Sans", "-pointsize", "18",
+              "-gravity", "Center", "-size", "1240x52",
+              "pango:" + pangoTxt, "-extent", "1280x52",
+              ")",
+              baseImg,
+              "-append",
+              badgePath
+            ], { timeout: 15000 }, async (e2) => {
+              const finalPath = (!e2 && _fs.existsSync(badgePath)) ? badgePath : baseImg;
+              try {
+                await message.reply({ body: shortName ? `CALL DURATION — ${shortName}\nTime: ${_up}` : `CALL DURATION\nTime: ${_up}`, attachment: _fs.createReadStream(finalPath) });
+              } catch (e) {
+                await message.reply("SS pathate parini: " + e.message);
+              }
+              resolve();
+            });
+          });
+        });
+      });
     }
 
     if (action === "hangup") {

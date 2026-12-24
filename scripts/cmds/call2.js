@@ -136,7 +136,7 @@ function volZoneText(v) {
 
 function formatStatus(st) {
   return (
-    `Call Audio Status (ID 2)\n` +
+    `Call Audio Status (ID 2 / Echo)\n` +
     `• Main: ${st.hasMain ? "Ready" : "Empty"} (${st.mainVol}% — ${volZoneText(st.mainVol)})\n` +
     `• BG: ${st.hasBg ? "Ready" : "Off"} (${st.bgVol}%)\n` +
     `• Eco: ${st.eco} (${st.eco === 1 ? "Single ID / Normal" : `${st.eco} IDs Overlap`})\n` +
@@ -149,9 +149,9 @@ function formatStatus(st) {
 function extractInvokedName(commandName, event) {
   const first = String(event?.body || "").trim().split(/\s+/)[0] || "";
   const clean = first.replace(/^[^a-zA-Z0-9]+/, "").toLowerCase();
-  if (["call-0", "vol", "eco", "jam", "live", "call", "vcall", "mic"].includes(clean)) return clean;
+  if (["call2-0", "vol2", "eco2", "jam2", "live2", "call2", "vcall2", "mic2"].includes(clean)) return clean;
   if (commandName) return String(commandName).toLowerCase();
-  return clean || "call";
+  return clean || "call2";
 }
 
 async function handleSwapTrack(target, rawArg, event, reply) {
@@ -166,7 +166,7 @@ async function handleSwapTrack(target, rawArg, event, reply) {
     dl = link ? await downloadFromUrl(link, tmpBase) : await getAttachmentPath(event, tmpBase);
     if (!dl) {
       return reply(
-        `❌ অডিও/ভিডিওতে রিপ্লাই দিন অথবা লিংক দিন: ${isBg ? "live bg <url>" : "live <url>"}`
+        `❌ অডিও/ভিডিওতে রিপ্লাই দিন অথবা লিংক দিন: ${isBg ? "live2 bg <url>" : "live <url>"}`
       );
     }
     const ok = await toCleanWav(dl, wavTmp);
@@ -184,7 +184,7 @@ async function handleSwapTrack(target, rawArg, event, reply) {
       );
     }
     return reply(
-      `✅ ${label} সেট হয়েছে! (Vol: ${st.mainVol}% | Eco: ${st.eco}) — চালু করতে: call play`
+      `✅ ${label} সেট হয়েছে! (Vol: ${st.mainVol}% | Eco: ${st.eco}) — চালু করতে: call2 play`
     );
   } finally {
     safeUnlink(dl);
@@ -200,12 +200,12 @@ module.exports = {
     author: "Siyamvirus",
     countDown: 1,
     role: 2,
-    shortDescription: "Realtime call audio controller (vol 0-400, eco 1-20, live, hangup)",
+    shortDescription: "Realtime call audio controller for ID 2 / Echo (vol2 0-400, eco2 1-20, live2, call2-0)",
     longDescription:
-      "Zero-lag virtual mic control for Messenger Web calls with instant volume, multi-device eco, live track swap, and call-0 hangup.",
+      "Zero-lag virtual mic control for Messenger Web calls with instant volume, multi-device eco, live track swap, and call2-0 hangup.",
     category: "admin",
     guide:
-      "call-0 | call play | call stop | call vol | vol <0-400> | eco <1-20> | live <url|reply> | live bg <url|off> | call bgvol <0-400>"
+      "call2-0 | call2 play | call stop | call vol | vol <0-400> | eco <1-20> | live <url|reply> | live bg <url|off> | call bgvol <0-400>"
   },
 
   onStart: async function ({ args, message, event, api, commandName }) {
@@ -220,16 +220,22 @@ module.exports = {
     let action = "";
     let rest = [];
 
-    if (invoked === "call-0") {
+    if (invoked === "call2-0") {
       action = "hangup";
       rest = args;
-    } else if (invoked === "vol") {
+    } else if (invoked === "vol2") {
       action = "vol";
       rest = args;
-    } else if (invoked === "eco") {
+    } else if (invoked === "eco2") {
       action = "eco";
       rest = args;
-    } else if (invoked === "live") {
+    } else if (invoked === "live2") {
+      action = "live";
+      rest = args;
+    } else if (invoked === "jam2") {
+      action = "jam";
+      rest = args;
+    } else if (false) {
       action = "live";
       rest = args;
     } else {
@@ -255,19 +261,125 @@ module.exports = {
         action = "play";
       } else if (firstArg === "stop") {
         action = "stop";
+      } else if (["ss", "screenshot", "shot"].includes(firstArg)) {
+        action = "ss";
       } else {
         action = "status";
       }
+    }
+
+    if (action === "ss") {
+      const { execFile, execSync } = require("child_process");
+      const _fs = require("fs");
+      const _os = require("os");
+      const _path = require("path");
+      const outPath = "/tmp/p4_ss.png";
+      const wmPath = "/tmp/p4_ss_wm.png";
+      const badgePath = "/tmp/p4_ss_live.png";
+
+      // Auto-install bundled repo fonts on any new VPS
+      try {
+        const _localFonts = _path.join(_os.homedir(), ".local/share/fonts");
+        const _repoFonts = _path.join(process.cwd(), "fonts");
+        if (_fs.existsSync(_repoFonts)) {
+          _fs.mkdirSync(_localFonts, { recursive: true });
+          let _copied = false;
+          for (const f of _fs.readdirSync(_repoFonts)) {
+            if (!f.endsWith(".ttf")) continue;
+            const _d = _path.join(_localFonts, f);
+            if (!_fs.existsSync(_d)) { _fs.copyFileSync(_path.join(_repoFonts, f), _d); _copied = true; }
+          }
+          if (_copied) execSync("fc-cache -f " + _localFonts);
+        }
+      } catch (_) {}
+
+      const formatEtime = (et) => {
+        const m = String(et || "").trim().match(/^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/);
+        if (!m) return et || "unknown";
+        const d = parseInt(m[1] || "0", 10);
+        const h = parseInt(m[2] || "0", 10) + d * 24;
+        const mn = parseInt(m[3] || "0", 10);
+        const sc = parseInt(m[4] || "0", 10);
+        return `${h}h ${String(mn).padStart(2, "0")}m ${String(sc).padStart(2, "0")}s`;
+      };
+
+      const getUptime = () => {
+        try {
+          const out = execSync("ps -eo etime=,args=", { encoding: "utf8" });
+          for (const line of out.split("\n")) {
+            if (!line.includes("chrome")) continue;
+            if ("p2" === "p2" && line.includes("messenger_browser_profile_4")) return formatEtime(line.trim().split(/\s+/)[0]);
+            if ("p2" === "p1" && line.includes("messenger_browser_profile_3") && !line.includes("messenger_browser_profile_4")) return formatEtime(line.trim().split(/\s+/)[0]);
+          }
+        } catch (_) {}
+        return "unknown";
+      };
+
+      const escXml = (t) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      // NEVER save/reuse previous group name — only use what user typed RIGHT NOW
+      const grpName = args.slice(1).join(" ").trim();
+      const cleanLine = grpName.replace(/[\u200B-\u200F\u202A-\u202E\uFE00-\uFE0F]/g, "").replace(/\s+/g, " ").trim();
+      const vis = Array.from(cleanLine).filter(ch => ch.codePointAt(0) >= 0x20).join("");
+      const readable = vis.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+      const shortName = Array.from(readable).length > 55 ? Array.from(readable).slice(0, 52).join("") + "..." : readable;
+
+      return await new Promise((resolve) => {
+        execFile("import", ["-window", "root", outPath], { env: { ...process.env, DISPLAY: ":102" }, timeout: 15000 }, async (err) => {
+          if (err || !_fs.existsSync(outPath)) {
+            return resolve(message.reply("Screenshot nite parini: " + (err ? err.message : "file missing")));
+          }
+          const _up = getUptime();
+          const pangoTxt = shortName
+            ? `CALL DURATION  •  ${escXml(shortName)}  •  ${_up}`
+            : `CALL DURATION  •  ${_up}`;
+          const wmArgs = [
+            outPath,
+            "-gravity", "Center",
+            "-font", "DejaVu-Sans", "-pointsize", "52",
+            "-fill", "rgba(220,38,38,0.48)", "-stroke", "rgba(220,38,38,0.48)", "-strokewidth", "2",
+            "-annotate", "-16x-16-160-40", "IBNA SIYAM",
+            "-gravity", "East",
+            "-font", "DejaVu-Sans", "-pointsize", "46",
+            "-fill", "rgba(220,38,38,0.52)", "-stroke", "rgba(220,38,38,0.52)", "-strokewidth", "2",
+            "-annotate", "-16x-16+55+120", "SIYAM\nVIRUS",
+            "-stroke", "none",
+            wmPath
+          ];
+          execFile("convert", wmArgs, { timeout: 15000 }, (e1) => {
+            const baseImg = (!e1 && _fs.existsSync(wmPath)) ? wmPath : outPath;
+            execFile("convert", [
+              "(",
+              "-background", "#1B8E3E", "-fill", "#FFFFFF",
+              "-font", "DejaVu-Sans", "-pointsize", "18",
+              "-gravity", "Center", "-size", "1240x52",
+              "pango:" + pangoTxt, "-extent", "1280x52",
+              ")",
+              baseImg,
+              "-append",
+              badgePath
+            ], { timeout: 15000 }, async (e2) => {
+              const finalPath = (!e2 && _fs.existsSync(badgePath)) ? badgePath : baseImg;
+              try {
+                await message.reply({ body: shortName ? `CALL DURATION — ${shortName}\nTime: ${_up}` : `CALL DURATION\nTime: ${_up}`, attachment: _fs.createReadStream(finalPath) });
+              } catch (e) {
+                await message.reply("SS pathate parini: " + e.message);
+              }
+              resolve();
+            });
+          });
+        });
+      });
     }
 
     if (action === "hangup") {
       const force = String(rest[0] || "").toLowerCase() === "force";
       const res = await runPy(force ? ["hangup", "force"] : ["hangup"], 35000);
       if (res.hung_up) {
-        return reply(`📴 কল কেটে নেমে গেছি! (${res.method})`);
+        return reply(`📴 [ID 2] কল কেটে নেমে গেছি! (${res.method})`);
       }
       return reply(
-        `🛑 অডিও বন্ধ করা হয়েছে, তবে কল বাটন অটো-ক্লিক হয়নি।\nকারণ: ${res.error || res.detail || "Leave/End button পাওয়া যায়নি"} (দরকার হলে call-0 force দিন)`
+        `🛑 অডিও বন্ধ করা হয়েছে, তবে কল বাটন অটো-ক্লিক হয়নি।\nকারণ: ${res.error || res.detail || "Leave/End button পাওয়া যায়নি"} (দরকার হলে call2-0 force দিন)`
       );
     }
 
@@ -280,13 +392,13 @@ module.exports = {
           `🔊 বর্তমান Main Volume: ${st.mainVol}% (${volZoneText(st.mainVol)})\n` +
             `• BG Volume: ${st.bgVol}% | Eco: ${st.eco} | Jam: ${st.jam ?? 1}\n` +
             `• পরিষ্কার সর্বোচ্চ: 100%–200% | এক্সট্রিম ওভারড্রাইভ: 201%–400%\n` +
-            `বদলাতে: vol 200 বা vol 400`
+            `বদলাতে: vol2 200 বা vol2 400`
         );
       }
       const vol = Math.max(0, Math.min(400, num));
       const st = await runPy(["vol", String(vol)], 5000);
       if (!st.ok) return reply(`❌ Volume এরর: ${st.error}`);
-      return reply(`🔊 Live Volume: ${st.mainVol}% (${volZoneText(st.mainVol)})`);
+      return reply(`🔊 [ID 2] Live Volume: ${st.mainVol}% (${volZoneText(st.mainVol)})`);
     }
 
     if (action === "bgvol") {
@@ -294,7 +406,7 @@ module.exports = {
       if (num === null) {
         const st = await runPy(["status"], 5000);
         if (!st.ok) return reply(`❌ Status এরর: ${st.error}`);
-        return reply(`🎵 বর্তমান BG Volume: ${st.bgVol}% (বদলাতে: call bgvol 0–400)`);
+        return reply(`🎵 বর্তমান BG Volume: ${st.bgVol}% (বদলাতে: call2 bgvol 0–400)`);
       }
       const vol = Math.max(0, Math.min(400, num));
       const st = await runPy(["bgvol", String(vol)], 5000);
@@ -308,14 +420,14 @@ module.exports = {
         const st = await runPy(["status"], 5000);
         if (!st.ok) return reply(`❌ Status এরর: ${st.error}`);
         return reply(
-          `👥 বর্তমান Eco: ${st.eco} (${st.eco === 1 ? "স্বাভাবিক ১ আইডি" : `${st.eco}টা আইডির পরিষ্কার ডাবল ভয়েস`})\nবদলাতে: eco 1 থেকে eco 20`
+          `👥 বর্তমান Eco: ${st.eco} (${st.eco === 1 ? "স্বাভাবিক ১ আইডি" : `${st.eco}টা আইডির পরিষ্কার ডাবল ভয়েস`})\nবদলাতে: eco2 1 থেকে eco2 20`
         );
       }
       const eco = Math.max(1, Math.min(20, num));
       const st = await runPy(["eco", String(eco)], 5000);
       if (!st.ok) return reply(`❌ Eco এরর: ${st.error}`);
       return reply(
-        `👥 Live Eco: ${st.eco} (${st.eco === 1 ? "স্বাভাবিক ১ আইডি" : `${st.eco}টা আইডির পরিষ্কার ডাবল ভয়েস (কম ঘের)`})`
+        `👥 [ID 2] Live Eco: ${st.eco} (${st.eco === 1 ? "স্বাভাবিক ১ আইডি" : `${st.eco}টা আইডির পরিষ্কার ডাবল ভয়েস (কম ঘের)`})`
       );
     }
 
@@ -325,13 +437,13 @@ module.exports = {
       const st = await runPy(["status"], 5000);
       if (!st.ok) return reply(`❌ Status এরর: ${st.error}`);
       const jv = st.jam ?? 1;
-      return reply(`🔥 বর্তমান Jam: ${jv} (${jv === 1 ? "বন্ধ" : jv + "টা আইডির ঘন/জাম ইফেক্ট"})\nবদলাতে: jam 1 থেকে jam 20`);
+      return reply(`🔥 বর্তমান Jam: ${jv} (${jv === 1 ? "বন্ধ" : jv + "টা আইডির ঘন/জাম ইফেক্ট"})\nবদলাতে: jam2 1 থেকে jam2 20`);
     }
     const jam = Math.max(1, Math.min(20, num));
     const st = await runPy(["jam", String(jam)], 5000);
     if (!st.ok) return reply(`❌ Jam এরর: ${st.error}`);
     const jv = st.jam ?? jam;
-    return reply(`🔥 Live Jam: ${jv} (${jv === 1 ? "বন্ধ (স্বাভাবিক ১ আইডি)" : jv + "টা আইডির আগের জাম/ঘের ইফেক্ট"})`);
+    return reply(`🔥 [ID 2] Live Jam: ${jv} (${jv === 1 ? "বন্ধ (স্বাভাবিক ১ আইডি)" : jv + "টা আইডির আগের জাম/ঘের ইফেক্ট"})`);
   }
 
   if (action === "bg" || (action === "live" && String(rest[0] || "").toLowerCase() === "bg")) {
@@ -353,20 +465,20 @@ module.exports = {
     if (action === "play") {
       if (!fs.existsSync(MAIN_RAW)) {
         return reply(
-          "❌ আগে অডিও সেট করুন: অডিও/ভিডিওতে রিপ্লাই দিয়ে `live` অথবা `live <url>` লিখুন।"
+          "❌ আগে অডিও সেট করুন: অডিও/ভিডিওতে রিপ্লাই দিয়ে `live2` অথবা `live2 <url>` লিখুন।"
         );
       }
       const st = await runPy(["play"], 10000);
       if (!st.ok) return reply(`❌ চালু করা যায়নি: ${st.error}`);
       return reply(
-        `▶️ Audio ON! (Vol: ${st.mainVol}% | Eco: ${st.eco} | Jam: ${st.jam ?? 1} | BG: ${st.hasBg ? st.bgVol + "%" : "Off"})`
+        `▶️ [ID 2] Audio ON! (Vol: ${st.mainVol}% | Eco: ${st.eco} | Jam: ${st.jam ?? 1} | BG: ${st.hasBg ? st.bgVol + "%" : "Off"})`
       );
     }
 
     if (action === "stop") {
       const st = await runPy(["stop"], 5000);
       if (!st.ok) return reply(`❌ বন্ধ করতে সমস্যা: ${st.error}`);
-      return reply("⏹️ Audio STOP (কল চলতেই থাকবে; নামতে হলে call-0 দিন)");
+      return reply("⏹️ Audio STOP (কল চলতেই থাকবে; নামতে হলে call2-0 দিন)");
     }
 
     const st = await runPy(["status"], 5000);
