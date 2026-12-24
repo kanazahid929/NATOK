@@ -338,11 +338,11 @@ module.exports = {
             "-gravity", "Center",
             "-font", "DejaVu-Sans", "-pointsize", "52",
             "-fill", "rgba(220,38,38,0.48)", "-stroke", "rgba(220,38,38,0.48)", "-strokewidth", "2",
-            "-annotate", "-16x-16-160-40", "IBNA SIYAM",
+            "-annotate", "-16x-16-160-40", "IBNA PRINCE",
             "-gravity", "East",
             "-font", "DejaVu-Sans", "-pointsize", "46",
             "-fill", "rgba(220,38,38,0.52)", "-stroke", "rgba(220,38,38,0.52)", "-strokewidth", "2",
-            "-annotate", "-16x-16+55+120", "SIYAM\nVIRUS",
+            "-annotate", "-16x-16+55+120", "PRINCE\nVIRUS",
             "-stroke", "none",
             wmPath
           ];
