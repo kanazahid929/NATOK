@@ -297,16 +297,41 @@ module.exports = {
         return `${h}h ${String(mn).padStart(2, "0")}m ${String(sc).padStart(2, "0")}s`;
       };
 
-      const getUptime = () => {
+      const detectInCall = (imgPath) => {
         try {
-          const out = execSync("ps -eo etime=,args=", { encoding: "utf8" });
-          for (const line of out.split("\n")) {
-            if (!line.includes("chrome")) continue;
-            if ("p1" === "p2" && line.includes("messenger_browser_profile_4")) return formatEtime(line.trim().split(/\s+/)[0]);
-            if ("p1" === "p1" && line.includes("messenger_browser_profile_3") && !line.includes("messenger_browser_profile_4")) return formatEtime(line.trim().split(/\s+/)[0]);
+          // Real groupcall canvas on left side (x=10..940, y=90..590) is dark AND has a red hangup button
+          const meanStr = execSync(`convert "${imgPath}" -crop 920x480+15+95 +repage -colorspace Gray -format "%[fx:mean]" info:`, { encoding: "utf8", timeout: 8000 }).trim();
+          const meanVal = parseFloat(meanStr);
+          const redStr = execSync(`convert "${imgPath}" -crop 920x480+15+95 +repage -fuzz 22% -fill white -opaque "rgb(234,67,53)" -fill black +opaque white -format "%[fx:mean]" info:`, { encoding: "utf8", timeout: 8000 }).trim();
+          const redRatio = parseFloat(redStr);
+          return (Number.isFinite(meanVal) && meanVal < 0.45 && Number.isFinite(redRatio) && redRatio > 0.001);
+        } catch (_) {
+          return _fs.existsSync("/tmp/call_start_p3.txt");
+        }
+      };
+
+      const getUptime = (imgPath) => {
+        try {
+          const inCall = imgPath ? detectInCall(imgPath) : _fs.existsSync("/tmp/call_start_p3.txt");
+          if (!inCall) {
+            try { if (_fs.existsSync("/tmp/call_start_p3.txt")) _fs.unlinkSync("/tmp/call_start_p3.txt"); } catch (_) {}
+            return null;
           }
+          let t0 = 0;
+          if (_fs.existsSync("/tmp/call_start_p3.txt")) {
+            t0 = parseInt(_fs.readFileSync("/tmp/call_start_p3.txt", "utf8").trim(), 10);
+          }
+          if (!Number.isFinite(t0) || t0 <= 0) {
+            t0 = Date.now();
+            _fs.writeFileSync("/tmp/call_start_p3.txt", String(t0), "utf8");
+          }
+          const sec = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+          const h = Math.floor(sec / 3600);
+          const mn = Math.floor((sec % 3600) / 60);
+          const sc = sec % 60;
+          return `${h}h ${String(mn).padStart(2, "0")}m ${String(sc).padStart(2, "0")}s`;
         } catch (_) {}
-        return "unknown";
+        return null;
       };
 
       const escXml = (t) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -323,10 +348,10 @@ module.exports = {
           if (err || !_fs.existsSync(outPath)) {
             return resolve(message.reply("Screenshot nite parini: " + (err ? err.message : "file missing")));
           }
-          const _up = getUptime();
-          const pangoTxt = shortName
-            ? `CALL DURATION  •  ${escXml(shortName)}  •  ${_up}`
-            : `CALL DURATION  •  ${_up}`;
+          const _up = getUptime(outPath);
+          const pangoTxt = _up
+            ? (shortName ? `CALL DURATION  •  ${escXml(shortName)}  •  ${_up}` : `CALL DURATION  •  ${_up}`)
+            : (shortName ? `NO ACTIVE CALL  •  ${escXml(shortName)}` : `NO ACTIVE CALL`);
           const wmArgs = [
             outPath,
             "-gravity", "Center",
@@ -355,7 +380,7 @@ module.exports = {
             ], { timeout: 15000 }, async (e2) => {
               const finalPath = (!e2 && _fs.existsSync(badgePath)) ? badgePath : baseImg;
               try {
-                await message.reply({ body: shortName ? `CALL DURATION — ${shortName}\nTime: ${_up}` : `CALL DURATION\nTime: ${_up}`, attachment: _fs.createReadStream(finalPath) });
+                await message.reply({ body: _up ? (shortName ? `CALL DURATION — ${shortName}\nTime: ${_up}` : `CALL DURATION\nTime: ${_up}`) : `NO ACTIVE CALL`, attachment: _fs.createReadStream(finalPath) });
               } catch (e) {
                 await message.reply("SS pathate parini: " + e.message);
               }
@@ -367,6 +392,7 @@ module.exports = {
     }
 
     if (action === "hangup") {
+      try { require("fs").unlinkSync("/tmp/call_start_p3.txt"); } catch (_) {}
       const force = String(rest[0] || "").toLowerCase() === "force";
       const res = await runPy(force ? ["hangup", "force"] : ["hangup"], 35000);
       if (res.hung_up) {
@@ -457,6 +483,7 @@ module.exports = {
     }
 
     if (action === "play") {
+      try { require("fs").writeFileSync("/tmp/call_start_p3.txt", String(Date.now()), "utf8"); } catch (_) {}
       if (!fs.existsSync(MAIN_RAW)) {
         return reply(
           "❌ আগে অডিও সেট করুন: অডিও/ভিডিওতে রিপ্লাই দিয়ে `live` অথবা `live <url>` লিখুন।"

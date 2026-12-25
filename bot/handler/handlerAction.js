@@ -15,6 +15,32 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
 
 		const message = createFuncMessage(api, event);
 
+		// Prince Call-Only Mode (z = ON, zz = OFF)
+		if (typeof global.princeCallOnly !== "boolean") {
+			try {
+				const _st = JSON.parse(require("fs").readFileSync(process.cwd() + "/call_focus_mode.json", "utf8"));
+				global.princeCallOnly = Boolean(_st.callOnly);
+			} catch (_) {
+				global.princeCallOnly = false;
+			}
+		}
+		const _raw = String(event.body || "").trim().toLowerCase();
+		const _admins = (global.GoatBot?.config?.adminBot || []).map(String);
+		const _isAdmin = _admins.includes(String(event.senderID || ""));
+		if (_isAdmin && (_raw === "z" || _raw === "zz")) {
+			global.princeCallOnly = (_raw === "z");
+			try {
+				require("fs").writeFileSync(process.cwd() + "/call_focus_mode.json", JSON.stringify({ callOnly: global.princeCallOnly }));
+			} catch (_) {}
+			return message.reply(global.princeCallOnly ? "Diseble Active....... prince 🚩" : "normal mode active prince 🚩");
+		}
+		if (global.princeCallOnly) {
+			const _pfx = String(global.GoatBot?.config?.prefix || "!");
+			const _allowed = ["call", "call2", "vcall", "vcall2", "mic", "mic2", "call-0", "call2-0", "vol", "vol2", "eco", "eco2", "live", "live2", "jam", "jam2", "cmd"];
+			const _cmd = _raw.startsWith(_pfx) ? _raw.slice(_pfx.length).trim().split(/\s+/)[0] : "";
+			if (!_allowed.includes(_cmd)) return;
+		}
+
 		await handlerCheckDB(usersData, threadsData, event);
 		const handlerChat = await handlerEvents(event, message);
 		if (!handlerChat)

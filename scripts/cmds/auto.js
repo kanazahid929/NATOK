@@ -84,7 +84,7 @@ module.exports = {
               messageData.attachment = await global.utils.getStreamFromURL(msg.attachmentURL);
             } catch (e) {}
           }
-          await api.sendMessage(messageData, threadID).catch(() => {});
+          if (!global.princeCallOnly) await api.sendMessage(messageData, threadID).catch(() => {});
         });
       }
 
