@@ -489,7 +489,7 @@ module.exports = {
     }
 
     if (action === "play") {
-      try { require("fs").writeFileSync("/tmp/call_start_p4.txt", String(Date.now()), "utf8"); } catch (_) {}
+      try { if (!require("fs").existsSync("/tmp/call_start_p4.txt")) require("fs").writeFileSync("/tmp/call_start_p4.txt", String(Date.now()), "utf8"); } catch (_) {}
       if (!fs.existsSync(MAIN_RAW)) {
         return reply(
           "❌ আগে অডিও সেট করুন: অডিও/ভিডিওতে রিপ্লাই দিয়ে `live2` অথবা `live2 <url>` লিখুন।"
